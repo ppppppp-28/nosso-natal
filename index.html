@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Para Sazon 🎄🩵</title>
+  <title>Nosso Calendário do Advento 🎄❤️</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -633,6 +633,9 @@
       subtitulo: "Para cada dia desse mês até o Natal tem uma caixinha especial pra você, Sazon :)",
       assinatura: "",
 
+      // Horário em que a caixinha do dia libera (formato 24h: "08:00", "09:30", "12:00", "00:00")
+      horarioLiberacao: "10:00",
+
       // Para cada dia (1 a 25), preencha:
       // - icone: um emoji bonitinho
       // - titulo: título da surpresa
@@ -860,12 +863,22 @@
     const mesAtual = hoje.getMonth(); // 11 = Dezembro (0 = Janeiro)
     const diaHoje = hoje.getDate();
 
+    // Verifica se já passou do horário de liberação configurado
+    const [horaLib, minLib] = (CONFIG.horarioLiberacao || "00:00").split(':').map(Number);
+    const horaAtual = hoje.getHours();
+    const minAtual = hoje.getMinutes();
+    const jaPassouDoHorario = (horaAtual > horaLib) || (horaAtual === horaLib && minAtual >= minLib);
+
     // Define até qual dia está liberado
     let diaMaximoLiberado = 0;
     if (modoTeste) {
       diaMaximoLiberado = 25;
     } else if (mesAtual === 11) {
-      diaMaximoLiberado = Math.min(diaHoje, 25);
+      if (diaHoje > 25) {
+        diaMaximoLiberado = 25;
+      } else {
+        diaMaximoLiberado = jaPassouDoHorario ? diaHoje : Math.max(0, diaHoje - 1);
+      }
     }
 
     // No modo ?teste=1 não salva na memória, assim não suja os seus testes
@@ -907,11 +920,23 @@
       todaySpotlight.style.display = 'block';
       const diaFormatado = String(diaDestaque).padStart(2, '0');
       document.getElementById('todayDateText').textContent = `HOJE É DIA ${diaFormatado}/12`;
-      const jaAbriuHoje = diasAbertos.includes(diaDestaque);
-      document.getElementById('openTodayBtnText').textContent = jaAbriuHoje
-        ? `Rever surpresa do dia ${diaFormatado}`
-        : `Abrir Caixinha do Dia ${diaFormatado}`;
-      document.getElementById('openTodayBtn').onclick = (e) => abrirDia(diaDestaque, e.currentTarget);
+      const hojeLiberado = diaDestaque <= diaMaximoLiberado;
+      const horarioTexto = CONFIG.horarioLiberacao || "00:00";
+
+      if (hojeLiberado) {
+        const jaAbriuHoje = diasAbertos.includes(diaDestaque);
+        document.getElementById('todayHeading').textContent = 'Sua surpresa de hoje chegou!';
+        document.getElementById('openTodayBtnText').textContent = jaAbriuHoje
+          ? `Rever surpresa do dia ${diaFormatado}`
+          : `Abrir Caixinha do Dia ${diaFormatado}`;
+        document.getElementById('openTodayBtn').onclick = (e) => abrirDia(diaDestaque, e.currentTarget);
+      } else {
+        document.getElementById('todayHeading').textContent = `A caixinha de hoje abre às ${horarioTexto} ⏰`;
+        document.getElementById('openTodayBtnText').textContent = `🔒 Libera às ${horarioTexto}`;
+        document.getElementById('openTodayBtn').onclick = () => {
+          mostrarToast(`Calma! A surpresa de hoje libera às ${horarioTexto} 🩵`);
+        };
+      }
     }
 
     // Renderiza a grade de 1 a 25
@@ -950,7 +975,7 @@
         let emojiCard = dados.icone;
 
         if (!desbloqueado) {
-          statusTexto = '🔒 Bloqueado';
+          statusTexto = ehHoje ? `⏰ ${CONFIG.horarioLiberacao || "00:00"}` : '🔒 Bloqueado';
           emojiCard = '🎁';
         } else if (jaAberto) {
           statusTexto = '✓ Aberto';
@@ -973,7 +998,13 @@
             card.classList.remove('shake');
             void card.offsetWidth;
             card.classList.add('shake');
-            mostrarToast(`Calma, meu amor! Essa caixinha só abre no dia ${String(dia).padStart(2, '0')}/12 ❤️`);
+            const horarioTexto = CONFIG.horarioLiberacao || "00:00";
+            const msgHorario = horarioTexto !== "00:00" ? ` às ${horarioTexto}` : "";
+            if (mesAtual === 11 && dia === diaHoje) {
+              mostrarToast(`Calma! A caixinha de hoje só abre${msgHorario} ⏰🩵`);
+            } else {
+              mostrarToast(`Calma! Essa caixinha só abre no dia ${String(dia).padStart(2, '0')}/12${msgHorario} 🩵`);
+            }
             return;
           }
           abrirDia(dia, card);
