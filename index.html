@@ -34,7 +34,7 @@
       min-height: 100vh;
       overflow-x: hidden;
       position: relative;
-      padding-bottom: 60px;
+      padding-bottom: 40px;
     }
 
     /* Luzes natalinas no topo */
@@ -306,7 +306,6 @@
       background: rgba(255, 255, 255, 0.04);
     }
 
-    /* Dia 25 especial */
     .day-card.day-25 {
       grid-column: span 1;
     }
@@ -569,13 +568,6 @@
         transform: translate(var(--tx), var(--ty)) scale(1.2) rotate(var(--rot));
       }
     }
-
-    footer {
-      text-align: center;
-      margin-top: 40px;
-      font-size: 0.88rem;
-      color: rgba(255, 249, 242, 0.6);
-    }
   </style>
 </head>
 <body>
@@ -605,8 +597,6 @@
 
     <h3 class="section-title">🎄 Nosso Calendário de Dezembro ❤️</h3>
     <main class="calendar-grid" id="calendarGrid"></main>
-
-    <footer id="footerNote"></footer>
   </div>
 
   <!-- Modal da Surpresa -->
@@ -624,7 +614,7 @@
           <img id="modalImage" src="" alt="Nossa lembrança" />
         </div>
         <a class="modal-link-btn" id="modalLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;"></a>
-        <p class="modal-footer-note" id="modalFooterSignature"></p>
+        <p class="modal-footer-note" id="modalFooterSignature" style="display: none;"></p>
       </div>
     </div>
   </div>
@@ -711,7 +701,7 @@
           icone: "📸",
           titulo: "Memória Favorita",
           mensagem: "Estava olhando nossas fotos hoje e sorrindo sozinho. Cada momento com você vira a minha lembrança preferida.",
-          imagem: "", // Dica: cole aqui o link de uma foto fofa de vocês!
+          imagem: "",
           link: "",
           linkTexto: ""
         },
@@ -857,9 +847,14 @@
     // FIM DA ÁREA DE EDIÇÃO (não precisa mexer daqui pra baixo)
     // =========================================================================
 
-    // Verifica se está em modo de teste (?teste=1 na URL) para você visualizar todos os dias
     const urlParams = new URLSearchParams(window.location.search);
     const modoTeste = urlParams.get('teste') === '1';
+
+    const STORAGE_KEY = 'advent_casal_abertos_v1';
+    if (urlParams.get('reset') === '1') {
+      localStorage.removeItem(STORAGE_KEY);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
 
     const hoje = new Date();
     const mesAtual = hoje.getMonth(); // 11 = Dezembro (0 = Janeiro)
@@ -873,17 +868,15 @@
       diaMaximoLiberado = Math.min(diaHoje, 25);
     }
 
-    // Salva no navegador da pessoa quais caixinhas ela já abriu
-    const STORAGE_KEY = 'advent_casal_abertos_v1';
-    let diasAbertos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    // No modo ?teste=1 não salva na memória, assim não suja os seus testes
+    let diasAbertos = modoTeste
+      ? []
+      : JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 
     // Preenche cabeçalho
     document.getElementById('coupleBadge').textContent = CONFIG.casal;
     document.getElementById('siteTitle').textContent = CONFIG.titulo;
     document.getElementById('siteSubtitle').textContent = CONFIG.subtitulo;
-    document.getElementById('footerNote').textContent = modoTeste
-      ? "Modo de Teste ativo (todos os dias liberados para pré-visualização)"
-      : `Feito especialmente para nós ❤️ • Dezembro`;
 
     // Cria luzinhas
     const garland = document.getElementById('garland');
@@ -978,7 +971,7 @@
         card.addEventListener('click', () => {
           if (!desbloqueado) {
             card.classList.remove('shake');
-            void card.offsetWidth; // força reinício da animação
+            void card.offsetWidth;
             card.classList.add('shake');
             mostrarToast(`Calma, meu amor! Essa caixinha só abre no dia ${String(dia).padStart(2, '0')}/12 ❤️`);
             return;
@@ -998,10 +991,11 @@
       const dados = CONFIG.dias[dia];
       if (!dados) return;
 
-      // Marca como aberto se ainda não estava
       if (!diasAbertos.includes(dia)) {
         diasAbertos.push(dia);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(diasAbertos));
+        if (!modoTeste) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(diasAbertos));
+        }
         renderizarCalendario();
         if (diaDestaque === dia) {
           document.getElementById('openTodayBtnText').textContent =
@@ -1014,7 +1008,14 @@
       document.getElementById('modalTitle').textContent = dados.titulo;
       document.getElementById('modalIcon').textContent = dados.icone || '🎁';
       document.getElementById('modalMessage').textContent = dados.mensagem;
-      document.getElementById('modalFooterSignature').textContent = CONFIG.assinatura;
+
+      const footerSig = document.getElementById('modalFooterSignature');
+      if (CONFIG.assinatura && CONFIG.assinatura.trim() !== '') {
+        footerSig.textContent = CONFIG.assinatura;
+        footerSig.style.display = 'block';
+      } else {
+        footerSig.style.display = 'none';
+      }
 
       const polaroid = document.getElementById('modalPolaroid');
       const img = document.getElementById('modalImage');
