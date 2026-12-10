@@ -850,41 +850,68 @@
     // FIM DA ÁREA DE EDIÇÃO (não precisa mexer daqui pra baixo)
     // =========================================================================
 
+const scriptAtual = pegarScriptConfig(document);
+
+    function pegarScriptConfig(docRef) {
+      const lista = docRef.getElementsByTagName('script');
+      for (let i = 0; i < lista.length; i++) {
+        if (lista[i].textContent.includes('ÁREA DE EDIÇÃO FÁCIL')) {
+          return lista[i].textContent.trim();
+        }
+      }
+      return '';
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
     const modoTeste = urlParams.get('teste') === '1';
 
     const STORAGE_KEY = 'advent_casal_abertos_v1';
     if (urlParams.get('reset') === '1') {
       localStorage.removeItem(STORAGE_KEY);
-      window.history.replaceState({}, '', window.location.pathname);
+      urlParams.delete('reset');
+    }
+    if (urlParams.has('v')) {
+      urlParams.delete('v');
+    }
+    const cleanQuery = urlParams.toString();
+    const desiredUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '');
+    if (window.location.pathname + window.location.search !== desiredUrl) {
+      window.history.replaceState({}, '', desiredUrl);
     }
 
-    const hoje = new Date();
-    const mesAtual = hoje.getMonth(); // 11 = Dezembro (0 = Janeiro)
-    const diaHoje = hoje.getDate();
-
-    // Verifica se já passou do horário de liberação configurado
-    const [horaLib, minLib] = (CONFIG.horarioLiberacao || "00:00").split(':').map(Number);
-    const horaAtual = hoje.getHours();
-    const minAtual = hoje.getMinutes();
-    const jaPassouDoHorario = (horaAtual > horaLib) || (horaAtual === horaLib && minAtual >= minLib);
-
-    // Define até qual dia está liberado
-    let diaMaximoLiberado = 0;
-    if (modoTeste) {
-      diaMaximoLiberado = 25;
-    } else if (mesAtual === 11) {
-      if (diaHoje > 25) {
-        diaMaximoLiberado = 25;
-      } else {
-        diaMaximoLiberado = jaPassouDoHorario ? diaHoje : Math.max(0, diaHoje - 1);
-      }
-    }
-
-    // No modo ?teste=1 não salva na memória, assim não suja os seus testes
     let diasAbertos = modoTeste
       ? []
       : JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+    let hoje = new Date();
+    let mesAtual = hoje.getMonth();
+    let diaHoje = hoje.getDate();
+    let diaMaximoLiberado = 0;
+    let diaDestaque = null;
+
+    function recalcularDataEHora() {
+      hoje = new Date();
+      mesAtual = hoje.getMonth();
+      diaHoje = hoje.getDate();
+
+      const [horaLib, minLib] = (CONFIG.horarioLiberacao || "00:00").split(':').map(Number);
+      const horaAtual = hoje.getHours();
+      const minAtual = hoje.getMinutes();
+      const jaPassouDoHorario = (horaAtual > horaLib) || (horaAtual === horaLib && minAtual >= minLib);
+
+      diaMaximoLiberado = 0;
+      if (modoTeste) {
+        diaMaximoLiberado = 25;
+      } else if (mesAtual === 11) {
+        if (diaHoje > 25) {
+          diaMaximoLiberado = 25;
+        } else {
+          diaMaximoLiberado = jaPassouDoHorario ? diaHoje : Math.max(0, diaHoje - 1);
+        }
+      }
+
+      diaDestaque = (mesAtual === 11 && diaHoje <= 25) ? diaHoje : (modoTeste ? 1 : null);
+    }
 
     // Preenche cabeçalho
     document.getElementById('coupleBadge').textContent = CONFIG.casal;
@@ -913,10 +940,13 @@
       snowContainer.appendChild(flake);
     }
 
-    // Destaque do dia atual no topo
-    const diaDestaque = (mesAtual === 11 && diaHoje <= 25) ? diaHoje : (modoTeste ? 1 : null);
-    const todaySpotlight = document.getElementById('todaySpotlight');
-    if (diaDestaque) {
+    function atualizarDestaqueHoje() {
+      const todaySpotlight = document.getElementById('todaySpotlight');
+      if (!diaDestaque) {
+        todaySpotlight.style.display = 'none';
+        return;
+      }
+
       todaySpotlight.style.display = 'block';
       const diaFormatado = String(diaDestaque).padStart(2, '0');
       document.getElementById('todayDateText').textContent = `HOJE É DIA ${diaFormatado}/12`;
@@ -1122,7 +1152,61 @@
       }
     }
 
-    renderizarCalendario();
+    // =========================================================================
+    // 🔄 ATUALIZAÇÃO AUTOMÁTICA (sem precisar dar refresh manual)
+    // =========================================================================
+    let ultimoDiaMax = -1;
+    let ultimoDiaHoje = -1;
+
+    function atualizarSeMudouHorario() {
+      recalcularDataEHora();
+      if (diaMaximoLiberado !== ultimoDiaMax || diaHoje !== ultimoDiaHoje) {
+        ultimoDiaMax = diaMaximoLiberado;
+        ultimoDiaHoje = diaHoje;
+        atualizarDestaqueHoje();
+        renderizarCalendario();
+      }
+    }
+
+    let ultimaChecagemServidor = 0;
+    async function verificarAtualizacaoNoServidor() {
+      const agora = Date.now();
+      if (agora - ultimaChecagemServidor < 5000) return;
+      ultimaChecagemServidor = agora;
+
+      atualizarSeMudouHorario();
+
+      if (!scriptAtual) return;
+
+      try {
+        const resp = await fetch(window.location.pathname + '?_t=' + agora, { cache: 'no-store' });
+        if (!resp.ok) return;
+        const htmlNovo = await resp.text();
+        const docNovo = new DOMParser().parseFromString(htmlNovo, 'text/html');
+        const scriptNovo = pegarScriptConfig(docNovo);
+
+        if (scriptNovo && scriptNovo !== scriptAtual) {
+          const proxUrl = window.location.pathname + (modoTeste ? '?teste=1&v=' : '?v=') + Date.now();
+          window.location.replace(proxUrl);
+        }
+      } catch (erro) {
+        // Sem internet no momento: não faz nada para não quebrar a tela
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        verificarAtualizacaoNoServidor();
+      }
+    });
+    window.addEventListener('pageshow', () => verificarAtualizacaoNoServidor());
+    window.addEventListener('focus', () => verificarAtualizacaoNoServidor());
+
+    // Verifica a cada 1 minuto se ela deixar a tela aberta direto
+    setInterval(verificarAtualizacaoNoServidor, 60000);
+
+    // Inicializa
+    atualizarSeMudouHorario();
   </script>
 </body>
 </html>
